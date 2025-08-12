@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Elemental Wizards Battle</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    background: #222;
+    color: #eee;
+    margin: 0; padding: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+  }
+  h1 { margin: 20px; }
+
+  #roster {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 700px;
+    margin-bottom: 20px;
+  }
+  .wizard-select {
+    cursor: pointer;
+    border: 3px solid transparent;
+    border-radius: 10px;
+    width: 80px;
+    height: 100px;
+    margin: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px;
+    user-select: none;
+    transition: border-color 0.3s;
+  }
+  .wizard-select.selected {
+    border-color: #fff;
+  }
+  .wizard-sprite {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    margin-bottom: 6px;
+    box-shadow: 0 0 6px #000 inset;
+  }
+  #start-btn {
+    padding: 10px 20px;
+    font-size: 16px;
+    margin-bottom: 20px;
+    cursor: pointer;
+    background: #444;
+    color: #eee;
+    border: none;
+    border-radius: 5px;
+    transition: background 0.3s;
+  }
+  #start-btn:disabled {
+    background: #222;
+    cursor: not-allowed;
+    color: #666;
+  }
+  #battle-area {
+    display: none;
+    max-width: 800px;
+    width: 100%;
+    background: #333;
+    border-radius: 15px;
+    padding: 20px;
+    box-sizing: border-box;
+  }
+  #status-bar {
+    display: flex;
+    justify-content: space-around;
+    margin-bottom: 15px;
+  }
+  .wizard-status {
+    flex: 1;
+    text-align: center;
+  }
+  .hp-bar {
+    background: #555;
+    border-radius: 8px;
+    height: 18px;
+    width: 80%;
+    margin: 0 auto 6px auto;
+    overflow: hidden;
+    box-shadow: inset 0 0 5px #111;
+  }
+  .hp-bar-inner {
+    height: 100%;
+    background: #e44;
+    width: 100%;
+    transition: width 0.4s ease;
+  }
+  .special-gauge {
+    background: #555;
+    border-radius: 8px;
+    height: 14px;
+    width: 80%;
+    margin: 0 auto;
+    overflow: hidden;
+    box-shadow: inset 0 0 5px #111;
+  }
+  .special-gauge-inner {
+    height: 100%;
+    background: #4af;
+    width: 0%;
+    transition: width 0.4s ease;
+  }
+  .stacks {
+    margin-top: 6px;
+    font-size: 14px;
+    display: flex;
+    justify-content: center;
+    gap: 15px;
+  }
+  .stack {
+    user-select: none;
+    font-weight: bold;
+  }
+
+  #sprites {
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    margin-bottom: 15px;
+  }
+  .sprite-container {
+    position: relative;
+    width: 120px;
+    height: 120px;
+  }
+  .wizard-sprite-large {
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    box-shadow: 0 0 15px #000 inset;
+  }
+  .active-turn {
+    filter: brightness(1.3);
+    animation: pulse 1.5s infinite alternate;
+  }
+  @keyframes pulse {
+    0% { filter: brightness(1.3); }
+    100% { filter: brightness(1); }
+  }
+
+  #actions {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+  button.action-btn {
+    padding: 12px 18px;
+    font-size: 16px;
+    cursor: pointer;
+    background: #555;
+    border: none;
+    border-radius: 6px;
+    color: #eee;
+    transition: background 0.3s;
+  }
+  button.action-btn:hover:not(:disabled) {
+    background: #777;
+  }
+  button.action-btn:disabled {
+    background: #222;
+    cursor: not-allowed;
+    color: #555;
+  }
+
+  #log {
+    height: 140px;
+    background: #111;
+    border-radius: 10px;
+    padding: 10px;
+    overflow-y: auto;
+    font-size: 14px;
+    line-height: 1.3;
+    box-shadow: inset 0 0 10px #000;
+  }
+
+  /* Floating damage */
+  .float-damage {
+    position: fixed;
+    font-weight: bold;
+    color: #ff4444;
+    font-size: 22px;
+    pointer-events: none;
+    animation: floatUpFade 1s ease forwards;
+    user-select: none;
+    text-shadow: 1px 1px 3px #000;
+  }
+  @keyframes floatUpFade {
+    0% { opacity: 1; transform: translateY(0); }
+    100% { opacity: 0; transform: translateY(-40px); }
+  }
+
+  /* Attack Animations */
+  @keyframes slideForwardBack {
+    0% { transform: translateX(0); }
+    50% { transform: translateX(20px); }
+    100% { transform: translateX(0); }
+  }
+  @keyframes shake {
+    0%, 100% { transform: translate(0,0); }
+    20%, 60% { transform: translate(-5px, 0); }
+    40%, 80% { transform: translate(5px, 0); }
+  }
+  .attack-slide {
+    animation: slideForwardBack 0.4s ease forwards;
+  }
+  .attack-shake {
+    animation: shake 0.4s ease forwards;
+  }
+
+  /* Stack glow */
+  @keyframes glowScale {
+    0% { transform: scale(1); filter: drop-shadow(0 0 0 transparent); }
+    50% { transform: scale(1.3); filter: drop-shadow(0 0 6px #ffea00); }
+    100% { transform: scale(1); filter: drop-shadow(0 0 0 transparent); }
+  }
+  .stack-glow {
+    animation: glowScale 0.5s ease forwards;
+  }
+
+  /* Special Attack Glow */
+  @keyframes specialGlowPulse {
+    0% { filter: drop-shadow(0 0 5px #f0f); }
+    100% { filter: drop-shadow(0 0 15px #ff0); }
+  }
+  .special-glow {
+    animation: specialGlowPulse 1s infinite alternate;
+  }
+</style>
+</head>
+<body>
+
+<h1>Elemental Wizards Battle</h1>
+
+<div id="roster"></div>
+<button id="start-btn" disabled>Start Battle</button>
+
+<div id="battle-area">
+  <div id="status-bar">
+    <div class="wizard-status" id="player-status">
+      <div><strong>You</strong></div>
+      <div class="hp-bar"><div class="hp-bar-inner" id="player-hp-bar"></div></div>
+      <div>HP: <span id="player-hp-text"></span></div>
+      <div class="special-gauge"><div class="special-gauge-inner" id="player-special-bar"></div></div>
+      <div>Special Gauge</div>
+      <div class="stacks">
+        <div class="stack">Charge: <span id="player-charge"></span></div>
+        <div class="stack">Brace: <span id="player-brace"></span></div>
+      </div>
+    </div>
+    <div class="wizard-status" id="enemy-status">
+      <div><strong>Enemy</strong></div>
+      <div class="hp-bar"><div class="hp-bar-inner" id="enemy-hp-bar"></div></div>
+      <div>HP: <span id="enemy-hp-text"></span></div>
+      <div class="special-gauge"><div class="special-gauge-inner" id="enemy-special-bar"></div></div>
+      <div>Special Gauge</div>
+      <div class="stacks">
+        <div class="stack">Charge: <span id="enemy-charge"></span></div>
+        <div class="stack">Brace: <span id="enemy-brace"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="sprites">
+    <div class="sprite-container">
+      <div id="player-sprite" class="wizard-sprite-large"></div>
+    </div>
+    <div class="sprite-container">
+      <div id="enemy-sprite" class="wizard-sprite-large"></div>
+    </div>
+  </div>
+
+  <div id="actions">
+    <button class="action-btn" id="attack-btn">Attack</button>
+    <button class="action-btn" id="charge-btn">Charge</button>
+    <button class="action-btn" id="brace-btn">Brace</button>
+    <button class="action-btn" id="special-charge-btn">Special Charge</button>
+    <button class="action-btn" id="special-attack-btn" disabled>Special Attack</button>
+  </div>
+
+  <div id="log"></div>
+</div>
+
+<script>
+(() => {
+  // Wizard types with colors for simple sprites
+  const wizardTypes = [
+    'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Rock', 'Psychic',
+    'Ghost', 'Dark', 'Dragon', 'Fairy', 'Steel', 'Bug', 'Poison',
+    'Fighting', 'Ground', 'Flying', 'Normal'
+  ];
+  const typeColors = {
+    Fire: '#ff4500', Water: '#1e90ff', Electric: '#ffff33', Grass: '#32cd32',
+    Ice: '#aaf0ff', Rock: '#8b4513', Psychic: '#ff69b4',
+    Ghost: '#6a0dad', Dark: '#2f2f2f', Dragon: '#7038f8',
+    Fairy: '#ffb6c1', Steel: '#b0c4de', Bug: '#9acd32',
+    Poison: '#800080', Fighting: '#a52a2a', Ground: '#deb887',
+    Flying: '#87ceeb', Normal: '#d3d3d3'
+  };
+
+  // Type effectiveness (simplified)
+  // attacker -> defender multiplier
+  const typeChart = {
+    Fire:     { Grass: 2, Ice: 2, Bug: 2, Steel: 2, Fire: 0.5, Water: 0.5, Rock: 0.5, Dragon: 0.5 },
+    Water:    { Fire: 2, Ground: 2, Rock: 2, Water: 0.5, Grass: 0.5, Dragon: 0.5 },
+    Electric: { Water: 2, Flying: 2, Electric: 0.5, Grass: 0.5, Dragon: 0.5, Ground: 0 },
+    Grass:    { Water: 2, Ground: 2, Rock: 2, Fire: 0.5, Grass: 0.5, Poison: 0.5, Flying: 0.5, Bug: 0.5, Dragon: 0.5, Steel: 0.5 },
+    Ice:      { Grass: 2, Ground: 2, Flying: 2, Dragon: 2, Fire: 0.5, Water: 0.5, Ice: 0.5, Steel: 0.5 },
+    Rock:     { Fire: 2, Ice: 2, Flying: 2, Bug: 2, Fighting: 0.5, Ground: 0.5, Steel: 0.5 },
+    Psychic:  { Fighting: 2, Poison: 2, Psychic: 0.5, Steel: 0.5, Dark: 0 },
+    Ghost:    { Psychic: 2, Ghost: 2, Dark: 0.5, Normal: 0 },
+    Dark:     { Psychic: 2, Ghost: 2, Fighting: 0.5, Dark: 0.5, Fairy: 0.5 },
+    Dragon:   { Dragon: 2, Steel: 0.5, Fairy: 0 },
+    Fairy:    { Fighting: 2, Dragon: 2, Dark: 2, Fire: 0.5, Poison: 0.5, Steel: 0.5 },
+    Steel:    { Rock: 2, Ice: 2, Fairy: 2, Fire: 0.5, Water: 0.5, Electric: 0.5 },
+    Bug:      { Grass: 2, Psychic: 2, Dark: 2, Fire: 0.5, Fighting: 0.5, Poison: 0.5, Flying: 0.5, Ghost: 0.5, Steel: 0.5, Fairy: 0.5 },
+    Poison:   { Grass: 2, Fairy: 2, Poison: 0.5, Ground: 0.5, Rock: 0.5, Ghost: 0.5, Steel: 0 },
+    Fighting: { Normal: 2, Rock: 2, Steel: 2, Ice: 2, Dark: 2, Poison: 0.5, Flying: 0.5, Psychic: 0.5, Bug: 0.5, Fairy: 0.5, Ghost: 0 },
+    Ground:   { Fire: 2, Electric: 2, Poison: 2, Rock: 2, Steel: 2, Grass: 0.5, Bug: 0.5, Flying: 0 },
+    Flying:   { Grass: 2, Fighting: 2, Bug: 2, Electric: 0.5, Rock: 0.5, Steel: 0.5 },
+    Normal:   { Rock: 0.5, Steel: 0.5, Ghost: 0 }
+  };
+
+  // Calculate type multiplier (default 1)
+  function getTypeMultiplier(attackerType, defenderType) {
+    if (!typeChart[attackerType]) return 1;
+    const mult = typeChart[attackerType][defenderType];
+    if (mult === undefined) return 1;
+    return mult;
+  }
+
+  // Helper clamp
+  function clamp(num, min, max) {
+    return Math.min(Math.max(num, min), max);
+  }
+
+  // Wizard class
+  class Wizard {
+    constructor(type) {
+      this.type = type;
+      this.maxHp = 100;
+      this.hp = this.maxHp;
+      this.chargeStacks = 0; // max 3
+      this.braceStacks = 0; // max 3
+      this.braceTurnsLeft = 0;
+      this.specialGauge = 0; // 0 to 1
+      this.stunned = false;
+    }
+  }
+
+  // DOM Elements
+  const rosterDiv = document.getElementById('roster');
+  const startBtn = document.getElementById('start-btn');
+  const battleArea = document.getElementById('battle-area');
+  const playerHpBar = document.getElementById('player-hp-bar');
+  const playerHpText = document.getElementById('player-hp-text');
+  const playerSpecialBar = document.getElementById('player-special-bar');
+  const playerChargeSpan = document.getElementById('player-charge');
+  const playerBraceSpan = document.getElementById('player-brace');
+  const enemyHpBar = document.getElementById('enemy-hp-bar');
+  const enemyHpText = document.getElementById('enemy-hp-text');
+  const enemySpecialBar = document.getElementById('enemy-special-bar');
+  const enemyChargeSpan = document.getElementById('enemy-charge');
+  const enemyBraceSpan = document.getElementById('enemy-brace');
+  const playerSpriteEl = document.getElementById('player-sprite');
+  const enemySpriteEl = document.getElementById('enemy-sprite');
+  const attackBtn = document.getElementById('attack-btn');
+  const chargeBtn = document.getElementById('charge-btn');
+  const braceBtn = document.getElementById('brace-btn');
+  const specialChargeBtn = document.getElementById('special-charge-btn');
+  const specialAttackBtn = document.getElementById('special-attack-btn');
+  const logDiv = document.getElementById('log');
+
+  // Game state
+  let playerWizard = null;
+  let enemyWizard = null;
+  let player = null;
+  let enemy = null;
+  let battleOver = false;
+  let playerTurn = true;
+
+  // Initialize roster UI
+  function populateRoster() {
+    rosterDiv.innerHTML = '';
+    wizardTypes.forEach(type => {
+      const div = document.createElement('div');
+      div.className = 'wizard-select';
+      div.style.backgroundColor = typeColors[type];
+      div.title = type + ' Wizard';
+      div.innerHTML = `<div class="wizard-sprite" style="background-color: ${typeColors[type]};"></div><div>${type}</div>`;
+      div.onclick = () => {
+        document.querySelectorAll('.wizard-select').forEach(el => el.classList.remove('selected'));
+        div.classList.add('selected');
+        playerWizard = type;
+        startBtn.disabled = false;
+      };
+      rosterDiv.appendChild(div);
+    });
+  }
+
+  // Update status bars UI
+  function updateUI() {
+    playerHpBar.style.width = (player.hp / player.maxHp * 100) + '%';
+    playerHpText.textContent = `${player.hp} / ${player.maxHp}`;
+    playerSpecialBar.style.width = (player.specialGauge * 100) + '%';
+    playerChargeSpan.textContent = player.chargeStacks;
+    playerBraceSpan.textContent = player.braceStacks;
+
+    enemyHpBar.style.width = (enemy.hp / enemy.maxHp * 100) + '%';
+    enemyHpText.textContent = `${enemy.hp} / ${enemy.maxHp}`;
+    enemySpecialBar.style.width = (enemy.specialGauge * 100) + '%';
+    enemyChargeSpan.textContent = enemy.chargeStacks;
+    enemyBraceSpan.textContent = enemy.braceStacks;
+
+    // Update sprites color
+    playerSpriteEl.style.backgroundColor = typeColors[player.type];
+    enemySpriteEl.style.backgroundColor = typeColors[enemy.type];
+
+    // Turn indicator glow
+    if (playerTurn) {
+      playerSpriteEl.classList.add('active-turn');
+      enemySpriteEl.classList.remove('active-turn');
+    } else {
+      enemySpriteEl.classList.add('active-turn');
+      playerSpriteEl.classList.remove('active-turn');
+    }
+  }
+
+  // Log messages
+  function log(msg) {
+    const p = document.createElement('p');
+    p.textContent = msg;
+    logDiv.appendChild(p);
+    logDiv.scrollTop = logDiv.scrollHeight;
+  }
+
+  // Show floating damage number above target sprite
+  function showFloatingDamage(targetEl, damage) {
+    const floatText = document.createElement('div');
+    floatText.className = 'float-damage';
+    floatText.textContent = damage;
+
+    const rect = targetEl.getBoundingClientRect();
+    floatText.style.left = `${rect.left + rect.width / 2}px`;
+    floatText.style.top = `${rect.top - 30}px`;
+
+    document.body.appendChild(floatText);
+
+    setTimeout(() => {
+      floatText.remove();
+    }, 1000);
+  }
+
+  // Animate attack: attacker slides forward, target shakes, damage floats
+  function animateAttack(attackerEl, targetEl, damage) {
+    return new Promise(resolve => {
+      attackerEl.classList.add('attack-slide');
+      targetEl.classList.add('attack-shake');
+
+      showFloatingDamage(targetEl, damage);
+
+      // Cleanup after animation
+      setTimeout(() => {
+        attackerEl.classList.remove('attack-slide');
+        targetEl.classList.remove('attack-shake');
+        resolve();
+      }, 500);
+    });
+  }
+
+  // Animate stack change with glow effect
+  function animateStack(el) {
+    el.classList.add('stack-glow');
+    setTimeout(() => {
+      el.classList.remove('stack-glow');
+    }, 600);
+  }
+
+  // Animate special attack glow on attacker sprite
+  function animateSpecialAttack(spriteEl) {
+    spriteEl.classList.add('special-glow');
+    return new Promise(resolve => {
+      setTimeout(() => {
+        spriteEl.classList.remove('special-glow');
+        resolve();
+      }, 1500);
+    });
+  }
+
+  // Damage calculation with random roll +/- 15%
+  function calculateDamage(attacker, defender, baseDamage) {
+    let damage = baseDamage;
+    damage *= 1 + 0.3 * attacker.chargeStacks;  // charge stacks add 30% each
+    damage *= getTypeMultiplier(attacker.type, defender.type);
+    if (defender.braceStacks > 0 && defender.braceTurnsLeft > 0) {
+      damage *= 1 - 0.3 * defender.braceStacks; // brace stacks reduce damage by 30% each
+    }
+    // Damage roll random multiplier 0.85 to 1.15
+    const rollMultiplier = 0.85 + Math.random() * 0.3;
+    damage = damage * rollMultiplier;
+
+    damage = Math.max(1, Math.floor(damage));
+    return damage;
+  }
+
+  // Special attack base damage per type (for demo)
+  const specialBaseDamage = 40;
+
+  // Special attack effects by type (simple demo effects)
+  function specialAttackEffect(attacker, defender) {
+    switch(attacker.type) {
+      case 'Fire':
+        log(`${attacker.type} wizard burns the enemy!`);
+        defender.hp -= 5; // burn damage
+        break;
+      case 'Electric':
+        log(`${attacker.type} wizard shocks the enemy! Enemy skips next turn!`);
+        defender.stunned = true;
+        break;
+      case 'Ice':
+        log(`${attacker.type} wizard freezes the enemy! Enemy brace stacks reset!`);
+        defender.braceStacks = 0;
+        defender.braceTurnsLeft = 0;
+        break;
+      default:
+        log(`${attacker.type} wizard hits hard with special!`);
+        break;
+    }
+  }
+
+  // Reset brace stacks if turns run out
+  function updateBrace(wizard) {
+    if (wizard.braceTurnsLeft > 0) {
+      wizard.braceTurnsLeft--;
+      if (wizard.braceTurnsLeft === 0) {
+        wizard.braceStacks = 0;
+        log(`${wizard.type} wizard's brace effect wore off.`);
+      }
+    }
+  }
+
+  // End game check
+  function checkBattleOver() {
+    if (player.hp <= 0 || enemy.hp <= 0) {
+      battleOver = true;
+      attackBtn.disabled = true;
+      chargeBtn.disabled = true;
+      braceBtn.disabled = true;
+      specialChargeBtn.disabled = true;
+      specialAttackBtn.disabled = true;
+
+      if (player.hp <= 0 && enemy.hp <= 0) {
+        log("It's a tie!");
+      } else if (player.hp <= 0) {
+        log("You lost...");
+      } else {
+        log("You won!");
+      }
+      startBtn.disabled = false;
+      return true;
+    }
+    return false;
+  }
+
+  // Disable all action buttons except start
+  function disableActions() {
+    attackBtn.disabled = true;
+    chargeBtn.disabled = true;
+    braceBtn.disabled = true;
+    specialChargeBtn.disabled = true;
+    specialAttackBtn.disabled = true;
+  }
+  // Enable all except special attack if special gauge full
+  function enableActions() {
+    attackBtn.disabled = false;
+    chargeBtn.disabled = false;
+    braceBtn.disabled = false;
+    specialChargeBtn.disabled = false;
+    specialAttackBtn.disabled = player.specialGauge < 1;
+  }
+
+  // Player action handlers
+
+  async function playerAttack() {
+    disableActions();
+    log(`You attack!`);
+    let baseDmg = 20;
+    const dmg = calculateDamage(player, enemy, baseDmg);
+    await animateAttack(playerSpriteEl, enemySpriteEl, dmg);
+    enemy.hp -= dmg;
+    enemy.hp = Math.max(enemy.hp, 0);
+
+    // Gain special gauge a little
+    player.specialGauge = clamp(player.specialGauge + 0.125, 0, 1);
+
+    // Reset charge stacks after attacking
+    player.chargeStacks = 0;
+
+    // Decrement brace turns on enemy
+    updateBrace(enemy);
+
+    updateUI();
+    if (checkBattleOver()) return;
+
+    playerTurn = false;
+    enemyTurn();
+  }
+
+  async function playerCharge() {
+    disableActions();
+    if (player.chargeStacks < 3) {
+      player.chargeStacks++;
+      log(`You charge up! Charge stacks: ${player.chargeStacks}`);
+      animateStack(playerChargeSpan);
+    } else {
+      log(`Charge is already maxed!`);
+    }
+    player.specialGauge = clamp(player.specialGauge + 0.125, 0, 1);
+
+    updateUI();
+
+    playerTurn = false;
+    enemyTurn();
+  }
+
+  async function playerBrace() {
+    disableActions();
+    if (player.braceStacks < 3) {
+      player.braceStacks++;
+      player.braceTurnsLeft = 2;
+      log(`You brace! Brace stacks: ${player.braceStacks} (lasts 2 turns)`);
+      animateStack(playerBraceSpan);
+    } else {
+      log(`Brace is already maxed!`);
+    }
+    player.specialGauge = clamp(player.specialGauge + 0.125, 0, 1);
+
+    updateUI();
+
+    playerTurn = false;
+    enemyTurn();
+  }
+
+  async function playerSpecialCharge() {
+    disableActions();
+    player.specialGauge = clamp(player.specialGauge + 0.25, 0, 1);
+    log(`You charge special gauge! Now at ${(player.specialGauge*100).toFixed(0)}%`);
+    updateUI();
+
+    playerTurn = false;
+    enemyTurn();
+  }
+
+  async function playerSpecialAttack() {
+    disableActions();
+    log(`You unleash your SPECIAL ATTACK!`);
+
+    await animateSpecialAttack(playerSpriteEl);
+
+    // Base special damage with damage roll
+    const dmg = calculateDamage(player, enemy, specialBaseDamage);
+    showFloatingDamage(enemySpriteEl, dmg);
+    enemy.hp -= dmg;
+    enemy.hp = Math.max(enemy.hp, 0);
+
+    // Special effect by type
+    specialAttackEffect(player, enemy);
+
+    player.specialGauge = 0;
+    player.chargeStacks = 0;
+
+    // Decrement brace turns on enemy
+    updateBrace(enemy);
+
+    updateUI();
+    if (checkBattleOver()) return;
+
+    playerTurn = false;
+    enemyTurn();
+  }
+
+  // Enemy AI logic - simple random weighted choice based on state
+  async function enemyTurn() {
+    if (battleOver) return;
+
+    log(`Enemy's turn...`);
+    await new Promise(r => setTimeout(r, 800));
+
+    // Reset stun if any
+    if (enemy.stunned) {
+      log(`Enemy is stunned and skips turn!`);
+      enemy.stunned = false;
+      playerTurn = true;
+      enableActions();
+      return;
+    }
+
+    // Decide enemy action
+    const possibleActions = [];
+
+    if (enemy.specialGauge >= 1) possibleActions.push('specialAttack');
+    if (enemy.chargeStacks < 3) possibleActions.push('charge');
+    if (enemy.braceStacks < 3) possibleActions.push('brace');
+    possibleActions.push('attack');
+    possibleActions.push('specialCharge');
+
+    // Weight some choices more likely based on situation
+    const weights = {
+      specialAttack: 3,
+      charge: 2,
+      brace: 2,
+      attack: 4,
+      specialCharge: 1
+    };
+
+    // Make weighted random selection
+    let weightedList = [];
+    possibleActions.forEach(action => {
+      for(let i=0; i<weights[action]; i++) weightedList.push(action);
+    });
+    const choice = weightedList[Math.floor(Math.random()*weightedList.length)];
+
+    switch(choice) {
+      case 'attack': {
+        log(`Enemy attacks!`);
+        const baseDmg = 20;
+        const dmg = calculateDamage(enemy, player, baseDmg);
+        await animateAttack(enemySpriteEl, playerSpriteEl, dmg);
+        player.hp -= dmg;
+        player.hp = Math.max(player.hp, 0);
+
+        enemy.specialGauge = clamp(enemy.specialGauge + 0.125, 0, 1);
+        enemy.chargeStacks = 0;
+        updateBrace(player);
+        break;
+      }
+      case 'charge': {
+        if (enemy.chargeStacks < 3) {
+          enemy.chargeStacks++;
+          log(`Enemy charges up! Charge stacks: ${enemy.chargeStacks}`);
+          animateStack(enemyChargeSpan);
+        }
+        enemy.specialGauge = clamp(enemy.specialGauge + 0.125, 0, 1);
+        break;
+      }
+      case 'brace': {
+        if (enemy.braceStacks < 3) {
+          enemy.braceStacks++;
+          enemy.braceTurnsLeft = 2;
+          log(`Enemy braces! Brace stacks: ${enemy.braceStacks} (lasts 2 turns)`);
+          animateStack(enemyBraceSpan);
+        }
+        enemy.specialGauge = clamp(enemy.specialGauge + 0.125, 0, 1);
+        break;
+      }
+      case 'specialCharge': {
+        enemy.specialGauge = clamp(enemy.specialGauge + 0.25, 0, 1);
+        log(`Enemy charges special gauge! Now at ${(enemy.specialGauge*100).toFixed(0)}%`);
+        break;
+      }
+      case 'specialAttack': {
+        log(`Enemy uses SPECIAL ATTACK!`);
+        await animateSpecialAttack(enemySpriteEl);
+
+        const dmg = calculateDamage(enemy, player, specialBaseDamage);
+        showFloatingDamage(playerSpriteEl, dmg);
+        player.hp -= dmg;
+        player.hp = Math.max(player.hp, 0);
+
+        specialAttackEffect(enemy, player);
+        enemy.specialGauge = 0;
+        enemy.chargeStacks = 0;
+        updateBrace(player);
+        break;
+      }
+    }
+    updateUI();
+    if (checkBattleOver()) return;
+
+    playerTurn = true;
+    enableActions();
+  }
+
+  // Start battle
+  function startBattle() {
+    battleOver = false;
+    player = new Wizard(playerWizard);
+    // Enemy picks random different wizard type
+    let enemyType;
+    do {
+      enemyType = wizardTypes[Math.floor(Math.random() * wizardTypes.length)];
+    } while (enemyType === playerWizard);
+    enemy = new Wizard(enemyType);
+
+    logDiv.innerHTML = '';
+    log(`You chose ${player.type} wizard!`);
+    log(`Enemy chose ${enemy.type} wizard!`);
+    updateUI();
+
+    rosterDiv.style.display = 'none';
+    startBtn.style.display = 'none';
+    battleArea.style.display = 'block';
+
+    playerTurn = true;
+    enableActions();
+  }
+
+  // Event listeners
+  attackBtn.onclick = playerAttack;
+  chargeBtn.onclick = playerCharge;
+  braceBtn.onclick = playerBrace;
+  specialChargeBtn.onclick = playerSpecialCharge;
+  specialAttackBtn.onclick = playerSpecialAttack;
+  startBtn.onclick = startBattle;
+
+  // Initialize
+  populateRoster();
+
+})();
+</script>
+</body>
+</html>
